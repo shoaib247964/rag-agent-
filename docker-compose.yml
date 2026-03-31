@@ -1,0 +1,55 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: sunmarke_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d sunmarke_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/sunmarke_db
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      OPENAI_TTS_MODEL: ${OPENAI_TTS_MODEL:-gpt-4o-mini-tts}
+      OPENAI_TTS_VOICE: ${OPENAI_TTS_VOICE:-alloy}
+      OPENAI_TTS_FORMAT: ${OPENAI_TTS_FORMAT:-mp3}
+      OPENAI_TTS_SPEED: ${OPENAI_TTS_SPEED:-1.0}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-small}
+    ports:
+      - "8501:8501"
+    restart: unless-stopped
+
+  ingest:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/sunmarke_db
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-small}
+      RESET_TABLE: ${RESET_TABLE:-1}
+      MAX_PAGES: ${MAX_PAGES:-150}
+      CHUNK_SIZE: ${CHUNK_SIZE:-650}
+      CHUNK_OVERLAP: ${CHUNK_OVERLAP:-120}
+      MIN_CHUNK_LEN: ${MIN_CHUNK_LEN:-120}
+      CHROME_BIN: /usr/bin/chromium
+    command: ["python", "-u", "piplines test/pipline.py"]
+    profiles: ["ingest"]
+    restart: "no"
+
+volumes:
+  pgdata:
